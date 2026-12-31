@@ -1,4 +1,6 @@
 import math
+import time
+from typing import Any
 
 import httpx
 
@@ -6,7 +8,9 @@ from app.config import settings
 
 GEMINI_API_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 REQUEST_TIMEOUT_SECONDS = 60.0
-BATCH_SIZE = 50
+BATCH_SIZE = 20
+BATCH_PAUSE_SECONDS = 0.5
+MAX_RETRIES = 5
 
 
 def _l2_normalize(vector: list[float]) -> list[float]:
@@ -22,6 +26,30 @@ def _require_gemini_key() -> str:
     if not settings.GEMINI_API_KEY:
         raise ValueError("GEMINI_API_KEY is required for cloud embeddings")
     return settings.GEMINI_API_KEY
+
+
+def _post_with_retry(
+    client: httpx.Client,
+    url: str,
+    headers: dict[str, str],
+    payload: dict[str, Any],
+) -> dict[str, Any]:
+    """POST to Gemini embeddings with exponential backoff for 429/503 rate limits."""
+    for attempt in range(MAX_RETRIES):
+        response = client.post(url, headers=headers, json=payload)
+        if response.status_code in (429, 503) and attempt < MAX_RETRIES - 1:
+            retry_after = response.headers.get("Retry-After")
+            delay = (
+                float(retry_after)
+                if retry_after and retry_after.replace(".", "", 1).isdigit()
+                else min(2.0 ** (attempt + 1), 30.0)
+            )
+            time.sleep(delay)
+            continue
+        response.raise_for_status()
+        return response.json()
+
+    raise RuntimeError("Gemini embeddings request failed after maximum retries")
 
 
 def generate_embedding(text: str) -> list[float]:
@@ -41,15 +69,13 @@ def generate_embedding(text: str) -> list[float]:
     }
 
     with httpx.Client(timeout=REQUEST_TIMEOUT_SECONDS) as client:
-        response = client.post(url, headers=headers, json=payload)
-        response.raise_for_status()
-        data = response.json()
+        data = _post_with_retry(client, url, headers, payload)
 
     return _l2_normalize(data["embedding"]["values"])
 
 
 def generate_embeddings(texts: list[str]) -> list[list[float]]:
-    """Generate normalized embeddings in batches via Gemini's batchEmbedContents API."""
+    """Generate normalized embeddings in rate-limit-friendly batches via Gemini."""
     if not texts:
         return []
 
@@ -64,7 +90,10 @@ def generate_embeddings(texts: list[str]) -> list[list[float]]:
     all_embeddings: list[list[float]] = []
 
     with httpx.Client(timeout=REQUEST_TIMEOUT_SECONDS) as client:
-        for start in range(0, len(texts), BATCH_SIZE):
+        for batch_index, start in enumerate(range(0, len(texts), BATCH_SIZE)):
+            if batch_index > 0:
+                time.sleep(BATCH_PAUSE_SECONDS)
+
             batch = texts[start : start + BATCH_SIZE]
             payload = {
                 "requests": [
@@ -76,9 +105,7 @@ def generate_embeddings(texts: list[str]) -> list[list[float]]:
                     for text in batch
                 ]
             }
-            response = client.post(url, headers=headers, json=payload)
-            response.raise_for_status()
-            data = response.json()
+            data = _post_with_retry(client, url, headers, payload)
 
             for item in data["embeddings"]:
                 all_embeddings.append(_l2_normalize(item["values"]))
