@@ -1,0 +1,8 @@
+[project]
+name = "production-hybrid-rag"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "datasets>=5.2.0",
+    "ragas>=0.4.4",
+]

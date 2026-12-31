@@ -1,0 +1,14 @@
+[
+  {
+    "question": "What is Retrieval Augmented Generation?",
+    "ground_truth": "RAG retrieves relevant external information and uses it to generate grounded answers."
+  },
+  {
+    "question": "What is vector search?",
+    "ground_truth": "Vector search retrieves information using similarity between numerical embeddings."
+  },
+  {
+    "question": "What is BM25?",
+    "ground_truth": "BM25 is a keyword-based ranking algorithm used in information retrieval."
+  }
+]
