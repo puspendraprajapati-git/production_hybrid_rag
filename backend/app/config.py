@@ -29,8 +29,13 @@ class Settings(BaseSettings):
     OPENAI_API_KEY: str | None = None
     ANTHROPIC_API_KEY: str | None = None
 
-    # Hugging Face models used for dense retrieval and cross-encoder reranking
+    # Allowed browser origins (comma-separated) for CORS.
+    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
+
+    # Embedding model configuration (Gemini free API; 384 dims matches pgvector schema)
     EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
+    GEMINI_EMBEDDING_MODEL: str = "gemini-embedding-001"
+    EMBEDDING_DIM: int = 384
     RERANKER_MODEL: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 
     # Document chunking parameters (characters)
